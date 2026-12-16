@@ -69,14 +69,6 @@ func NewCreateProjectCmd() *cobra.Command {
 				exit.Errorf(err, "Failed to create project %s", style.Emphasis(options.name))
 			}
 
-			// If the user has requested to swap targeting to the newly created project
-			if options.target {
-				state.TargetProj.Set(state.TargetProject{
-					Name: proj.Name,
-					Id:   proj.Id,
-				})
-			}
-
 			if options.json {
 				json := text.IndentJSON(proj)
 				fmt.Fprintln(os.Stdout, json)
@@ -86,7 +78,12 @@ func NewCreateProjectCmd() *cobra.Command {
 			msg.SuccessMsg("Project %s created successfully.\n", style.Emphasis(proj.Name))
 			presenters.PrintDescribeProjectTable(proj)
 
+			// If the user has requested to swap targeting to the newly created project
 			if options.target {
+				state.TargetProj.Set(state.TargetProject{
+					Name: proj.Name,
+					Id:   proj.Id,
+				})
 				msg.SuccessMsg("Target project set to %s", style.Emphasis(proj.Name))
 			}
 		},
