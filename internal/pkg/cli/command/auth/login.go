@@ -39,6 +39,16 @@ var (
 		Second call (or any other command) — completes the flow:
 		  {"status":"authenticated","email":"...","org_id":"...","org_name":"...","project_id":"...","project_name":"..."}
 
+		Other outcomes:
+		  {"status":"needs_project","email":"...","org_id":"...","org_name":"...","message":"...","next_command":"..."}
+		    Authenticated, but the organization has no project. Run next_command.
+		  {"status":"error","code":"...","message":"...","org_id":"..."}
+		    Any login failure; exits non-zero. code is one of no_org, auth_failed,
+		    timeout or login_failed. org_id is only set for no_org.
+
+		These statuses are only emitted by 'pc auth login --json'. Other commands
+		that complete a pending login lazily do not print them.
+
 		If the process is interrupted between calls, the background listener keeps
 		running. The next invocation detects the pending session and resumes
 		automatically. After authentication is complete, the first subsequent
