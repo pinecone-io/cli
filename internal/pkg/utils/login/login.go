@@ -29,7 +29,16 @@ import (
 	"github.com/pinecone-io/go-pinecone/v5/pinecone"
 )
 
-var errNoOrg = errors.New("target organization not found")
+var (
+	errAuthFailed = errors.New("authentication failed")
+	errTimeout    = errors.New("timed out waiting for authentication")
+)
+
+type noOrgError struct{ OrgId string }
+
+func (e *noOrgError) Error() string {
+	return fmt.Sprintf("Authenticated, but the organization in your login token (%s) was not found among the organizations you can access. Run 'pc organization list' to see your organizations, then 'pc target --org \"ORG_NAME\"' to set a target.", e.OrgId)
+}
 
 //go:embed assets/redirect_success.html
 var successHTML string
@@ -65,12 +74,13 @@ func Run(ctx context.Context, opts Options) {
 	if opts.Json {
 		sess, result, err := findResumableSession()
 		if err != nil {
+			printErrorJSON(err)
 			msg.FailMsg("Error checking for existing auth session: %s", err)
 			exit.Error(err, "Error checking for existing auth session")
 		}
 		if sess != nil {
 			if err := getAndSetAccessTokenJSON(ctx, nil, false, opts.SSOConnection, sess, result); err != nil {
-				printNoOrgJSON(err)
+				printErrorJSON(err)
 				msg.FailMsg("Error acquiring access token while logging in: %s", err)
 				exit.Error(err, "Error acquiring access token while logging in")
 			}
@@ -83,6 +93,9 @@ func Run(ctx context.Context, opts Options) {
 	var te *oauth.TokenError
 	expired := errors.As(err, &te) && te.Kind == oauth.TokenErrSessionExpired
 	if err != nil && !expired {
+		if opts.Json {
+			printErrorJSON(err)
+		}
 		msg.FailMsg("Error retrieving oauth token: %s", err)
 		exit.Error(err, "Error retrieving oauth token")
 	}
@@ -128,7 +141,9 @@ func Run(ctx context.Context, opts Options) {
 
 	err = GetAndSetAccessToken(ctx, ssoOrgId, opts)
 	if err != nil {
-		printNoOrgJSON(err)
+		if opts.Json {
+			printErrorJSON(err)
+		}
 		msg.FailMsg("Error acquiring access token while logging in: %s", err)
 		exit.Error(err, "Error acquiring access token while logging in")
 	}
@@ -352,7 +367,7 @@ func resumeSession(sess *SessionState, result *SessionResult, wait bool) error {
 		// Daemon already completed while we were away.
 		defer CleanupSession(sess.SessionId)
 		if result.Status == "error" {
-			return fmt.Errorf("authentication failed: %s", result.Error)
+			return fmt.Errorf("%w: %s", errAuthFailed, result.Error)
 		}
 		_ = secrets.SecretsViper.ReadInConfig()
 		if wait {
@@ -382,7 +397,7 @@ func pollForResult(sessionId string, createdAt time.Time, wait bool, ssoConnecti
 	defer ticker.Stop()
 	remaining := time.Until(createdAt.Add(sessionMaxAge))
 	if remaining <= 0 {
-		return errors.New("timed out waiting for authentication")
+		return errTimeout
 	}
 	deadline := time.NewTimer(remaining)
 	defer deadline.Stop()
@@ -391,7 +406,7 @@ func pollForResult(sessionId string, createdAt time.Time, wait bool, ssoConnecti
 		select {
 		case <-deadline.C:
 			// Don't clean up — daemon may still complete; next call will resume.
-			return errors.New("timed out waiting for authentication")
+			return errTimeout
 		case <-ticker.C:
 			result, err := readSessionResult(sessionId)
 			if err != nil {
@@ -402,7 +417,7 @@ func pollForResult(sessionId string, createdAt time.Time, wait bool, ssoConnecti
 			}
 			if result.Status == "error" {
 				CleanupSession(sessionId)
-				return fmt.Errorf("authentication failed: %s", result.Error)
+				return fmt.Errorf("%w: %s", errAuthFailed, result.Error)
 			}
 			// The daemon wrote the token to secrets.yaml from a separate process.
 			// Reload from disk so this process's Viper cache reflects it.
@@ -603,7 +618,7 @@ func applyAuthContext(ctx context.Context) (email string, err error) {
 		}
 	}
 	if targetOrg == nil {
-		return "", fmt.Errorf("%w: %q", errNoOrg, claims.OrgId)
+		return "", &noOrgError{OrgId: claims.OrgId}
 	}
 
 	state.TargetOrg.Set(state.TargetOrganization{
@@ -668,23 +683,29 @@ func authResultJSON(email string, org state.TargetOrganization, proj state.Targe
 	}{Status: "authenticated", Email: email, OrgId: org.Id, OrgName: org.Name, ProjectId: proj.Id, ProjectName: proj.Name})
 }
 
-func printNoOrgJSON(err error) {
-	if !errors.Is(err, errNoOrg) {
-		return
-	}
-	fmt.Fprintln(os.Stdout, noOrgErrorJSON())
+func printErrorJSON(err error) {
+	fmt.Fprintln(os.Stdout, errorJSON(err))
 }
 
-func noOrgErrorJSON() string {
+func errorJSON(err error) string {
+	code := "login_failed"
+	orgId := ""
+	var noOrg *noOrgError
+	switch {
+	case errors.As(err, &noOrg):
+		code = "no_org"
+		orgId = noOrg.OrgId
+	case errors.Is(err, errAuthFailed):
+		code = "auth_failed"
+	case errors.Is(err, errTimeout):
+		code = "timeout"
+	}
 	return text.IndentJSON(struct {
 		Status  string `json:"status"`
 		Code    string `json:"code"`
 		Message string `json:"message"`
-	}{
-		Status:  "error",
-		Code:    "no_org",
-		Message: "Authenticated, but the organization in your login token was not found among the organizations you can access. Run 'pc organization list' to see your organizations, then 'pc target --org ORG_NAME' to set a target.",
-	})
+		OrgId   string `json:"org_id,omitempty"`
+	}{Status: "error", Code: code, Message: err.Error(), OrgId: orgId})
 }
 
 // spawnDaemon starts a detached `pc auth _daemon --session-id <id>` process.

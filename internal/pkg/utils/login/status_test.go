@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/pinecone-io/cli/internal/pkg/utils/configuration/state"
@@ -41,19 +42,37 @@ func TestAuthResultJSON_NeedsProject(t *testing.T) {
 	}
 }
 
-func TestNoOrgErrorJSON(t *testing.T) {
-	m := decode(t, noOrgErrorJSON())
-	if m["status"] != "error" || m["code"] != "no_org" {
-		t.Errorf("unexpected result: %v", m)
+func TestErrorJSON(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      error
+		wantCode string
+		wantOrg  string
+	}{
+		{"no org", &noOrgError{OrgId: "org-x"}, "no_org", "org-x"},
+		{"no org wrapped", fmt.Errorf("wrap: %w", &noOrgError{OrgId: "org-x"}), "no_org", "org-x"},
+		{"auth failed", fmt.Errorf("%w: access_denied", errAuthFailed), "auth_failed", ""},
+		{"timeout", errTimeout, "timeout", ""},
+		{"other", errors.New("an auth session for a different organization is in progress"), "login_failed", ""},
 	}
-	if msg, _ := m["message"].(string); msg == "" {
-		t.Errorf("expected a message: %v", m)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := decode(t, errorJSON(tt.err))
+			if m["status"] != "error" || m["code"] != tt.wantCode || m["message"] != tt.err.Error() {
+				t.Errorf("unexpected result: %v", m)
+			}
+			if got, _ := m["org_id"].(string); got != tt.wantOrg {
+				t.Errorf("org_id = %q, want %q", got, tt.wantOrg)
+			}
+		})
 	}
 }
 
-func TestErrNoOrg_SurvivesWrapping(t *testing.T) {
-	err := fmt.Errorf("authentication failed: %w", fmt.Errorf("%w: %q", errNoOrg, "org-x"))
-	if !errors.Is(err, errNoOrg) {
-		t.Errorf("expected errors.Is to match errNoOrg")
+func TestNoOrgErrorMessage_StatesFix(t *testing.T) {
+	msg := (&noOrgError{OrgId: "org-x"}).Error()
+	for _, want := range []string{"org-x", "pc organization list", `pc target --org "ORG_NAME"`} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message %q missing %q", msg, want)
+		}
 	}
 }
