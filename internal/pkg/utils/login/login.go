@@ -29,8 +29,6 @@ import (
 	"github.com/pinecone-io/go-pinecone/v5/pinecone"
 )
 
-// errNoOrg is returned when the token's organization is missing or not among
-// the organizations the user can access.
 var errNoOrg = errors.New("target organization not found")
 
 //go:embed assets/redirect_success.html
@@ -670,8 +668,6 @@ func authResultJSON(email string, org state.TargetOrganization, proj state.Targe
 	}{Status: "authenticated", Email: email, OrgId: org.Id, OrgName: org.Name, ProjectId: proj.Id, ProjectName: proj.Name})
 }
 
-// printNoOrgJSON writes a {"status":"error","code":"no_org",...} object to stdout
-// when err is errNoOrg, and does nothing otherwise.
 func printNoOrgJSON(err error) {
 	if !errors.Is(err, errNoOrg) {
 		return
