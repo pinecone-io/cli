@@ -156,12 +156,6 @@ func Run(ctx context.Context, opts Options) {
 		exit.Error(err, "Error fetching organizations")
 	}
 
-	projects, err := ac.Project.List(ctx)
-	if err != nil {
-		msg.FailMsg("Error fetching projects: %s", err)
-		exit.Error(err, "Error fetching projects")
-	}
-
 	var targetOrg *pinecone.Organization
 	for _, org := range orgs {
 		if org.Id == claims.OrgId {
@@ -170,9 +164,15 @@ func Run(ctx context.Context, opts Options) {
 		}
 	}
 	if targetOrg == nil {
-		msg.FailMsg("Logged in, but organization %s from your login token was not found among the organizations you can access. Run %s to see your organizations, then %s to set a target.", style.Emphasis(claims.OrgId), style.Code("pc organization list"), style.Code("pc target --org \"ORG_NAME\""))
+		msg.FailMsg("Authenticated, but the organization in your login token (%s) was not found among the organizations you can access. Run %s to see your organizations, then %s to set a target.", style.Emphasis(claims.OrgId), style.Code("pc organization list"), style.Code("pc target --org \"ORG_NAME\""))
 		exit.ErrorMsg("Target organization not found")
 		return
+	}
+
+	projects, err := ac.Project.List(ctx)
+	if err != nil {
+		msg.FailMsg("Error fetching projects: %s", err)
+		exit.Error(err, "Error fetching projects")
 	}
 
 	state.TargetOrg.Set(state.TargetOrganization{
