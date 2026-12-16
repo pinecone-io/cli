@@ -39,6 +39,12 @@ var (
 		Second call (or any other command) — completes the flow:
 		  {"status":"authenticated","email":"...","org_id":"...","org_name":"...","project_id":"...","project_name":"..."}
 
+		Other outcomes:
+		  {"status":"needs_project","org_id":"...","org_name":"...","next_command":"..."}
+		    Authenticated, but the organization has no project. Run next_command.
+		  {"status":"error","code":"no_org","message":"..."}
+		    The token's organization was not found; exits non-zero.
+
 		If the process is interrupted between calls, the background listener keeps
 		running. The next invocation detects the pending session and resumes
 		automatically. After authentication is complete, the first subsequent

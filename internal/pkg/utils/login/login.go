@@ -29,6 +29,10 @@ import (
 	"github.com/pinecone-io/go-pinecone/v5/pinecone"
 )
 
+// errNoOrg is returned when the token's organization is missing or not among
+// the organizations the user can access.
+var errNoOrg = errors.New("target organization not found")
+
 //go:embed assets/redirect_success.html
 var successHTML string
 
@@ -68,6 +72,7 @@ func Run(ctx context.Context, opts Options) {
 		}
 		if sess != nil {
 			if err := getAndSetAccessTokenJSON(ctx, nil, false, opts.SSOConnection, sess, result); err != nil {
+				printNoOrgJSON(err)
 				msg.FailMsg("Error acquiring access token while logging in: %s", err)
 				exit.Error(err, "Error acquiring access token while logging in")
 			}
@@ -125,6 +130,7 @@ func Run(ctx context.Context, opts Options) {
 
 	err = GetAndSetAccessToken(ctx, ssoOrgId, opts)
 	if err != nil {
+		printNoOrgJSON(err)
 		msg.FailMsg("Error acquiring access token while logging in: %s", err)
 		exit.Error(err, "Error acquiring access token while logging in")
 	}
@@ -599,7 +605,7 @@ func applyAuthContext(ctx context.Context) (email string, err error) {
 		}
 	}
 	if targetOrg == nil {
-		return "", fmt.Errorf("target organization %s not found", claims.OrgId)
+		return "", fmt.Errorf("%w: %q", errNoOrg, claims.OrgId)
 	}
 
 	state.TargetOrg.Set(state.TargetOrganization{
@@ -623,26 +629,66 @@ func applyAuthContext(ctx context.Context) (email string, err error) {
 }
 
 // RunPostAuthSetup fetches the user's org/project context, sets target defaults,
-// and emits the final {"status":"authenticated",...} JSON.
+// and emits the final {"status":"authenticated",...} JSON, or
+// {"status":"needs_project",...} when the organization has no project to target.
 func RunPostAuthSetup(ctx context.Context) error {
 	email, err := applyAuthContext(ctx)
 	if err != nil {
 		return err
 	}
 
-	targetOrg := state.TargetOrg.Get()
-	targetProj := state.TargetProj.Get()
+	fmt.Fprintln(os.Stdout, authResultJSON(email, state.TargetOrg.Get(), state.TargetProj.Get()))
 
-	fmt.Fprintln(os.Stdout, text.IndentJSON(struct {
+	return nil
+}
+
+func authResultJSON(email string, org state.TargetOrganization, proj state.TargetProject) string {
+	if proj.Id == "" {
+		return text.IndentJSON(struct {
+			Status      string `json:"status"`
+			Email       string `json:"email"`
+			OrgId       string `json:"org_id"`
+			OrgName     string `json:"org_name"`
+			Message     string `json:"message"`
+			NextCommand string `json:"next_command"`
+		}{
+			Status:      "needs_project",
+			Email:       email,
+			OrgId:       org.Id,
+			OrgName:     org.Name,
+			Message:     "Authenticated, but the organization has no project. Create one with next_command.",
+			NextCommand: "pc project create --name default --target --json",
+		})
+	}
+	return text.IndentJSON(struct {
 		Status      string `json:"status"`
 		Email       string `json:"email"`
 		OrgId       string `json:"org_id"`
 		OrgName     string `json:"org_name"`
 		ProjectId   string `json:"project_id"`
 		ProjectName string `json:"project_name"`
-	}{Status: "authenticated", Email: email, OrgId: targetOrg.Id, OrgName: targetOrg.Name, ProjectId: targetProj.Id, ProjectName: targetProj.Name}))
+	}{Status: "authenticated", Email: email, OrgId: org.Id, OrgName: org.Name, ProjectId: proj.Id, ProjectName: proj.Name})
+}
 
-	return nil
+// printNoOrgJSON writes a {"status":"error","code":"no_org",...} object to stdout
+// when err is errNoOrg, and does nothing otherwise.
+func printNoOrgJSON(err error) {
+	if !errors.Is(err, errNoOrg) {
+		return
+	}
+	fmt.Fprintln(os.Stdout, noOrgErrorJSON())
+}
+
+func noOrgErrorJSON() string {
+	return text.IndentJSON(struct {
+		Status  string `json:"status"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}{
+		Status:  "error",
+		Code:    "no_org",
+		Message: "Authenticated, but the organization in your login token was not found among the organizations you can access. Run 'pc organization list' to see your organizations, then 'pc target --org ORG_NAME' to set a target.",
+	})
 }
 
 // spawnDaemon starts a detached `pc auth _daemon --session-id <id>` process.
