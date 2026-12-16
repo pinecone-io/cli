@@ -169,6 +169,10 @@ func Run(ctx context.Context, opts Options) {
 			break
 		}
 	}
+	if targetOrg == nil {
+		msg.FailMsg("Logged in, but organization %s from your login token was not found among the organizations you can access. Run %s to see your organizations, then %s to set a target.", style.Emphasis(claims.OrgId), style.Code("pc organization list"), style.Code("pc target --org \"ORG_NAME\""))
+		exit.ErrorMsg("Target organization not found")
+	}
 
 	state.TargetOrg.Set(state.TargetOrganization{
 		Name: targetOrg.Name,
