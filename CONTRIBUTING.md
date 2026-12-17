@@ -108,6 +108,8 @@ git push --tags
 
 The [publish workflow](https://github.com/pinecone-io/cli/actions/workflows/publish.yaml) uses [goreleaser](https://goreleaser.com/) to build binaries for all supported platforms, publish artifacts to the GitHub Releases page, and update the Homebrew tap. The `.goreleaser.yaml` file is the authoritative configuration if anything needs adjusting.
 
+The Homebrew tap is updated with a short-lived GitHub App installation token scoped to `pinecone-io/homebrew-tap` with `contents: write`. The workflow reads the App's client ID from the `HOMEBREW_TAP_APP_CLIENT_ID` repository variable and its private key from the `HOMEBREW_TAP_APP_PRIVATE_KEY` secret. If the variable is not set, it falls back to the `HOMEBREW_GITHUB_API_TOKEN` secret, a fine-grained token with the same scope. Tags with a pre-release suffix (for example `v1.2.3-rc.1`) skip the tap update.
+
 Within a few minutes of pushing a tag you should see:
 
 - A new entry on the [Releases page](https://github.com/pinecone-io/cli/releases) with built artifacts attached.

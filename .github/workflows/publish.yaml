@@ -7,10 +7,21 @@ on:
 
 jobs:
   publish:
+    if: github.repository == 'pinecone-io/cli'
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - name: Create Homebrew tap token
+        id: tap-token
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: pinecone-io
+          repositories: homebrew-tap
+          permission-contents: write
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -32,5 +43,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GOOGLE_APPLICATION_CREDENTIALS: '/tmp/gcp_key.json'
-          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.HOMEBREW_GITHUB_API_TOKEN }}
+          HOMEBREW_GITHUB_API_TOKEN: ${{ steps.tap-token.outputs.token || secrets.HOMEBREW_GITHUB_API_TOKEN }}
 
