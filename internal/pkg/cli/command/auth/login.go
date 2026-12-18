@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	loginHelp = help.Long(`
+	LoginLong = help.Long(`
 		Log in to the Pinecone CLI using your web browser.
 
 		This is the standard authentication method for interactive use. Logging in
@@ -63,7 +63,7 @@ func NewLoginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Authenticate with Pinecone via user login in a web browser",
-		Long:  loginHelp,
+		Long:  LoginLong,
 		Example: help.Examples(`
 			# Interactive login (opens a browser)
 			pc auth login
