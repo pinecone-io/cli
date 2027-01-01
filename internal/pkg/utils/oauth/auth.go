@@ -13,9 +13,11 @@ type Auth struct{}
 
 const (
 	SourceTag = "pinecone_cli"
+	// AgentSourceTag marks logins started in JSON mode (--json or non-TTY stdout).
+	AgentSourceTag = "pinecone_cli_agent"
 )
 
-func (a *Auth) GetAuthURL(ctx context.Context, csrfState, codeChallenge string, orgId, ssoConnection *string) (string, error) {
+func (a *Auth) GetAuthURL(ctx context.Context, csrfState, codeChallenge, sourceTag string, orgId, ssoConnection *string) (string, error) {
 	conf, err := newOauth2Config()
 	if err != nil {
 		return "", err
@@ -31,7 +33,7 @@ func (a *Auth) GetAuthURL(ctx context.Context, csrfState, codeChallenge string, 
 		oauth2.SetAuthURLParam("audience", audience),
 		oauth2.SetAuthURLParam("code_challenge", codeChallenge),
 		oauth2.SetAuthURLParam("code_challenge_method", "S256"),
-		oauth2.SetAuthURLParam("sourceTag", SourceTag),
+		oauth2.SetAuthURLParam("sourceTag", sourceTag),
 	)
 	if orgId != nil && *orgId != "" {
 		opts = append(opts, oauth2.SetAuthURLParam("orgId", *orgId))
