@@ -6,35 +6,40 @@ import (
 	"testing"
 )
 
-func TestSourceTagConstant(t *testing.T) {
+func TestSourceTagConstants(t *testing.T) {
 	if SourceTag != "pinecone_cli" {
 		t.Errorf("expected SourceTag to be %q, got %q", "pinecone_cli", SourceTag)
+	}
+	if AgentSourceTag != "pinecone_cli_agent" {
+		t.Errorf("expected AgentSourceTag to be %q, got %q", "pinecone_cli_agent", AgentSourceTag)
 	}
 }
 
 func TestGetAuthURL_ContainsSourceTag(t *testing.T) {
-	a := &Auth{}
-	ctx := context.Background()
+	for _, sourceTag := range []string{SourceTag, AgentSourceTag} {
+		t.Run(sourceTag, func(t *testing.T) {
+			a := &Auth{}
+			ctx := context.Background()
 
-	_, challenge, err := a.CreateNewVerifierAndChallenge()
-	if err != nil {
-		t.Fatalf("failed to create verifier/challenge: %v", err)
-	}
+			_, challenge, err := a.CreateNewVerifierAndChallenge()
+			if err != nil {
+				t.Fatalf("failed to create verifier/challenge: %v", err)
+			}
 
-	rawURL, err := a.GetAuthURL(ctx, "test-csrf-state", challenge, nil, nil)
-	if err != nil {
-		t.Fatalf("GetAuthURL returned error: %v", err)
-	}
+			rawURL, err := a.GetAuthURL(ctx, "test-csrf-state", challenge, sourceTag, nil, nil)
+			if err != nil {
+				t.Fatalf("GetAuthURL returned error: %v", err)
+			}
 
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		t.Fatalf("failed to parse auth URL: %v", err)
-	}
+			parsed, err := url.Parse(rawURL)
+			if err != nil {
+				t.Fatalf("failed to parse auth URL: %v", err)
+			}
 
-	params := parsed.Query()
-
-	if got := params.Get("sourceTag"); got != SourceTag {
-		t.Errorf("expected sourceTag=%q, got %q", SourceTag, got)
+			if got := parsed.Query().Get("sourceTag"); got != sourceTag {
+				t.Errorf("expected sourceTag=%q, got %q", sourceTag, got)
+			}
+		})
 	}
 }
 
@@ -48,7 +53,7 @@ func TestGetAuthURL_RequiredParams(t *testing.T) {
 	}
 
 	csrfState := "test-state-123"
-	rawURL, err := a.GetAuthURL(ctx, csrfState, challenge, nil, nil)
+	rawURL, err := a.GetAuthURL(ctx, csrfState, challenge, SourceTag, nil, nil)
 	if err != nil {
 		t.Fatalf("GetAuthURL returned error: %v", err)
 	}
@@ -84,7 +89,7 @@ func TestGetAuthURL_WithOrgId(t *testing.T) {
 	}
 
 	orgId := "test-org-456"
-	rawURL, err := a.GetAuthURL(ctx, "state", challenge, &orgId, nil)
+	rawURL, err := a.GetAuthURL(ctx, "state", challenge, SourceTag, &orgId, nil)
 	if err != nil {
 		t.Fatalf("GetAuthURL returned error: %v", err)
 	}
@@ -109,7 +114,7 @@ func TestGetAuthURL_WithEmptyOrgId(t *testing.T) {
 	}
 
 	emptyOrgId := ""
-	rawURL, err := a.GetAuthURL(ctx, "state", challenge, &emptyOrgId, nil)
+	rawURL, err := a.GetAuthURL(ctx, "state", challenge, SourceTag, &emptyOrgId, nil)
 	if err != nil {
 		t.Fatalf("GetAuthURL returned error: %v", err)
 	}
@@ -134,7 +139,7 @@ func TestGetAuthURL_WithSSOConnection(t *testing.T) {
 	}
 
 	connection := "alby-saml"
-	rawURL, err := a.GetAuthURL(ctx, "state", challenge, nil, &connection)
+	rawURL, err := a.GetAuthURL(ctx, "state", challenge, SourceTag, nil, &connection)
 	if err != nil {
 		t.Fatalf("GetAuthURL returned error: %v", err)
 	}
@@ -158,7 +163,7 @@ func TestGetAuthURL_WithNilSSOConnection(t *testing.T) {
 		t.Fatalf("failed to create verifier/challenge: %v", err)
 	}
 
-	rawURL, err := a.GetAuthURL(ctx, "state", challenge, nil, nil)
+	rawURL, err := a.GetAuthURL(ctx, "state", challenge, SourceTag, nil, nil)
 	if err != nil {
 		t.Fatalf("GetAuthURL returned error: %v", err)
 	}
@@ -183,7 +188,7 @@ func TestGetAuthURL_WithEmptySSOConnection(t *testing.T) {
 	}
 
 	emptyConnection := ""
-	rawURL, err := a.GetAuthURL(ctx, "state", challenge, nil, &emptyConnection)
+	rawURL, err := a.GetAuthURL(ctx, "state", challenge, SourceTag, nil, &emptyConnection)
 	if err != nil {
 		t.Fatalf("GetAuthURL returned error: %v", err)
 	}

@@ -292,7 +292,7 @@ func getAndSetAccessTokenJSON(ctx context.Context, orgId *string, wait bool, sso
 		return fmt.Errorf("error creating new auth verifier and challenge: %w", err)
 	}
 
-	authURL, err := a.GetAuthURL(ctx, csrfState, challenge, orgId, ssoConnection)
+	authURL, err := a.GetAuthURL(ctx, csrfState, challenge, oauth.AgentSourceTag, orgId, ssoConnection)
 	if err != nil {
 		return fmt.Errorf("error getting auth URL: %w", err)
 	}
@@ -483,7 +483,7 @@ func getAndSetAccessTokenInteractive(ctx context.Context, orgId, ssoConnection *
 		return fmt.Errorf("error creating new auth verifier and challenge: %w", err)
 	}
 
-	authURL, err := a.GetAuthURL(ctx, csrfState, challenge, orgId, ssoConnection)
+	authURL, err := a.GetAuthURL(ctx, csrfState, challenge, oauth.SourceTag, orgId, ssoConnection)
 	if err != nil {
 		return fmt.Errorf("error getting auth URL: %w", err)
 	}
